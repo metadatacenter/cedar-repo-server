@@ -69,10 +69,6 @@ public class RepoServerApplicationSmokeTest {
   /**
    * The repo server ships an API spec, so it advertises the documentation links and serves the
    * document.
-   *
-   * <p>It shipped none until its resource classes were annotated, and it was this test that held the
-   * quiet side of the documentation gate. That side is now held by
-   * {@code GroupServerApplicationSmokeTest}, whose server still has no spec.
    */
   @Test
   public void apiDocumentationIsAdvertisedAndServed() throws Exception {
