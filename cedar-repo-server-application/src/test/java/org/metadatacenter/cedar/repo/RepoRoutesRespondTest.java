@@ -130,6 +130,18 @@ public class RepoRoutesRespondTest {
   }
 
   @Test
+  public void resolvingAnInstancePreservesNativeNoAndClearedAnswers() throws Exception {
+    upstreamStatus = 200;
+    upstreamBody = """
+        {"Frozen":{"@type":"xsd:boolean","@value":false},"Thawed":{"@type":"xsd:boolean","@value":null}}
+        """;
+    HttpResponse<String> response = get("template-instances");
+    Assertions.assertEquals(200, response.statusCode(), response.body());
+    Assertions.assertEquals(upstreamBody, response.body());
+    Assertions.assertEquals("\"17\"", response.headers().firstValue("ETag").orElseThrow());
+  }
+
+  @Test
   public void everyArtifactKindDelegatesIdentityAndPreservesRepresentation() throws Exception {
     for (String route : List.of("templates", "template-elements", "template-fields", "template-instances", "value-constraints")) {
       upstreamStatus = 200;
