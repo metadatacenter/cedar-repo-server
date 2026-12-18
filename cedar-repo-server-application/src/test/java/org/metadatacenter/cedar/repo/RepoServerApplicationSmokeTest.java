@@ -86,4 +86,19 @@ public class RepoServerApplicationSmokeTest {
     Assertions.assertEquals(401, response.statusCode());
   }
 
+  @Test
+  public void forwardedHttpsOriginIsPreservedOnIndexLinks() throws Exception {
+    HttpRequest forwarded = HttpRequest.newBuilder()
+        .uri(URI.create("http://localhost:" + SERVER.getLocalPort() + "/"))
+        .header("X-Forwarded-Proto", "https")
+        .header("X-Forwarded-Host", "repo.example.org")
+        .header("X-Forwarded-Port", "443")
+        .GET()
+        .build();
+    HttpResponse<String> response = CLIENT.send(forwarded, HttpResponse.BodyHandlers.ofString());
+    Assertions.assertEquals(200, response.statusCode(), response.body());
+    Assertions.assertTrue(response.body().contains("https://repo.example.org/"), response.body());
+    Assertions.assertFalse(response.body().contains("http://repo.example.org/"), response.body());
+  }
+
 }
