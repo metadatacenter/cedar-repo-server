@@ -12,7 +12,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.metadatacenter.config.CedarConfig;
 import org.metadatacenter.exception.CedarException;
 import org.metadatacenter.model.CedarResourceType;
-import org.metadatacenter.util.artifact.ArtifactDocument;
+import org.metadatacenter.util.artifact.ValueConstraintDocument;
 import org.metadatacenter.util.http.CedarError;
 
 import jakarta.ws.rs.GET;
@@ -43,7 +43,7 @@ public class ValueConstraintsResource extends AbstractRepoResource {
           + "JSON. Repo preserves its response body, status and representation headers.")
   @ApiResponses({
       @ApiResponse(responseCode = "200", description = "The stored value constraint",
-          content = @Content(schema = @Schema(implementation = ArtifactDocument.class))),
+          content = @Content(schema = @Schema(implementation = ValueConstraintDocument.class))),
       @ApiResponse(responseCode = "400", description = "Invalid or wrong-kind identifier",
           content = @Content(schema = @Schema(implementation = CedarError.class))),
       @ApiResponse(responseCode = "401", description = "No valid credentials",
