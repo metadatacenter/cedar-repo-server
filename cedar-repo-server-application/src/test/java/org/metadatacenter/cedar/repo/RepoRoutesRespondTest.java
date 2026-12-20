@@ -130,8 +130,20 @@ public class RepoRoutesRespondTest {
   }
 
   @Test
+  public void resolvingAnInstancePreservesNativeNoAndClearedAnswers() throws Exception {
+    upstreamStatus = 200;
+    upstreamBody = """
+        {"Frozen":{"@type":"xsd:boolean","@value":false},"Thawed":{"@type":"xsd:boolean","@value":null}}
+        """;
+    HttpResponse<String> response = get("template-instances");
+    Assertions.assertEquals(200, response.statusCode(), response.body());
+    Assertions.assertEquals(upstreamBody, response.body());
+    Assertions.assertEquals("\"17\"", response.headers().firstValue("ETag").orElseThrow());
+  }
+
+  @Test
   public void everyArtifactKindDelegatesIdentityAndPreservesRepresentation() throws Exception {
-    for (String route : List.of("templates", "template-elements", "template-fields", "template-instances")) {
+    for (String route : List.of("templates", "template-elements", "template-fields", "template-instances", "value-constraints")) {
       upstreamStatus = 200;
       upstreamBody = "{\"@id\":\"https://example.org/artifact\",\"schema:name\":\"Readable artifact\"}";
       HttpResponse<String> response = get(route);
@@ -144,9 +156,12 @@ public class RepoRoutesRespondTest {
         case "templates" -> CedarResourceType.TEMPLATE;
         case "template-elements" -> CedarResourceType.ELEMENT;
         case "template-fields" -> CedarResourceType.FIELD;
+        case "value-constraints" -> CedarResourceType.VALUE_CONSTRAINT;
         default -> CedarResourceType.INSTANCE;
       };
-      Assertions.assertEquals("/" + route + "/" + config.getLinkedDataUtil().getLinkedDataId(type, "fixture-id"), forwardedPath);
+      String expectedId = type == CedarResourceType.VALUE_CONSTRAINT ? fixtureId(route)
+          : config.getLinkedDataUtil().getLinkedDataId(type, fixtureId(route));
+      Assertions.assertEquals("/" + route + "/" + expectedId, forwardedPath);
       Assertions.assertEquals("\"17\"", response.headers().firstValue("ETag").orElseThrow());
       Assertions.assertTrue(response.headers().allValues("Vary").stream().anyMatch(v -> v.contains("Accept")));
       Assertions.assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("application/json"));
@@ -156,7 +171,7 @@ public class RepoRoutesRespondTest {
 
   @Test
   public void denialMissingArtifactAndOutageAreNeverReplacedByLocalReads() throws Exception {
-    for (String route : List.of("templates", "template-elements", "template-fields", "template-instances")) {
+    for (String route : List.of("templates", "template-elements", "template-fields", "template-instances", "value-constraints")) {
       for (int status : List.of(302, 401, 403, 404, 405, 429, 503, 504)) {
         upstreamStatus = status;
         upstreamBody = "{\"status\":" + status + ",\"message\":\"resource decision\"}";
@@ -182,8 +197,96 @@ public class RepoRoutesRespondTest {
     Assertions.assertEquals("/templates/" + identifier, forwardedPath);
   }
 
+  /**
+   * Value constraints the repo relays, as the artifact library renders them and the resource server serves them,
+   * satisfy the schema the repo's generated OpenAPI document gives them: a draft, a published revision and a
+   * composed definition. Every response schema in the document compiles.
+   */
+  @Test
+  public void relayedValueConstraintsSatisfyTheOpenApiContract() throws Exception {
+    org.metadatacenter.util.test.OpenApiResponseContract contract =
+        org.metadatacenter.util.test.OpenApiResponseContract.ofService(RepoRoutesRespondTest.class);
+    contract.assertEveryResponseSchemaCompiles();
+    CedarConfig config = CedarConfig.getInstance(CedarEnvironmentVariableProvider.getFor(SystemComponent.SERVER_REPO));
+    String id = config.getLinkedDataUtil().getLinkedDataId(CedarResourceType.VALUE_CONSTRAINT,
+        fixtureId("value-constraints"));
+    var draft = valueConstraint(id, "0.0.1", "bibo:draft");
+    var published = valueConstraint(id, "1.0.0", "bibo:published");
+    var composed = valueConstraint(id, "2.0.0", "bibo:published").put("pav:previousVersion", id);
+    var rules = composed.putObject("_valueConstraints").put("datatype", "iri");
+    var values = rules.putArray("values");
+    values.addObject().put("type", "reference").put("id", id).put("version", "1.0.0");
+    values.addObject().put("type", "intersection").putArray("of")
+        .add(classOperand("0000066")).add(classOperand("0000540"));
+    rules.putArray("exclude").add(classOperand("0000084"));
+    for (var document : List.of(draft, published, composed)) {
+      upstreamStatus = 200;
+      upstreamBody = document.toString();
+      HttpResponse<String> response = get("value-constraints");
+      Assertions.assertEquals(200, response.statusCode(), response.body());
+      contract.assertSatisfied("get", "/value-constraints/{id}", 200,
+          JsonMapper.STRICT_MAPPER.readTree(response.body()));
+    }
+    Assertions.assertEquals("#/components/schemas/ValueConstraintDocument", contract.document()
+        .at("/paths/~1value-constraints~1{id}/get/responses/200/content/application~1json/schema/$ref").asText(),
+        "the route documents a value constraint as one, not as a generic artifact");
+  }
+
+  /** A value constraint as the artifact library renders it and the artifact server stores it. */
+  private static com.fasterxml.jackson.databind.node.ObjectNode valueConstraint(String id, String version,
+                                                                                String status) throws Exception {
+    var document = (com.fasterxml.jackson.databind.node.ObjectNode) JsonMapper.STRICT_MAPPER.readTree(
+        org.metadatacenter.util.artifact.ArtifactYamlTranscoder.yamlToJsonString("""
+            type: value-constraint
+            name: Specimen identifier
+            description: Study specimen codes begin with SP-.
+            datatype: xsd:string
+            minLength: 6
+            regex: '^SP-[A-Z0-9]+$'
+            """, CedarResourceType.VALUE_CONSTRAINT));
+    String user = "https://metadatacenter.org/users/11111111-2222-4333-8444-555555555500";
+    return document.put("@id", id).put("pav:version", version).put("bibo:status", status)
+        .put("pav:createdOn", "2026-12-19T10:00:00-08:00").put("pav:createdBy", user)
+        .put("pav:lastUpdatedOn", "2026-12-19T10:00:00-08:00").put("oslc:modifiedBy", user);
+  }
+
+  private static com.fasterxml.jackson.databind.node.ObjectNode classOperand(String code) {
+    var operand = JsonMapper.STRICT_MAPPER.createObjectNode();
+    operand.put("type", "class").put("sourceAcronym", "CL").put("termIri", "http://purl.obolibrary.org/obo/CL_" + code)
+        .put("termType", "class").put("termLabel", "cell " + code);
+    operand.putObject("version").put("id", "c".repeat(64)).put("effectiveDate", "2026-07-01");
+    return operand;
+  }
+
+  private static String fixtureId(String route) {
+    return route.equals("value-constraints") ? "10000000-0000-4000-8000-000000000001" : "fixture-id";
+  }
+
+  @Test
+  void valueConstraintSelectorsAreTypedAndLocal() throws Exception {
+    String route = "value-constraints";
+    String uuid = fixtureId(route);
+    CedarConfig config = CedarConfig.getInstance(CedarEnvironmentVariableProvider.getFor(SystemComponent.SERVER_REPO));
+    String id = config.getLinkedDataUtil().getLinkedDataId(CedarResourceType.VALUE_CONSTRAINT, uuid);
+    upstreamStatus = 200;
+    upstreamBody = "{}";
+    for (String input : List.of(route + "/" + uuid, id)) {
+      var response = get(route, java.net.URLEncoder.encode(input, StandardCharsets.UTF_8));
+      Assertions.assertEquals(200, response.statusCode(), response.body());
+      Assertions.assertEquals("/" + route + "/" + uuid, forwardedPath);
+    }
+    int before = calls.get();
+    for (String input : List.of("not-a-uuid", "template-fields/" + uuid, id.replace(route, "template-fields"),
+        id + "/extra", id + "?query", "https://example.org/" + route + "/" + uuid)) {
+      var response = get(route, java.net.URLEncoder.encode(input, StandardCharsets.UTF_8));
+      Assertions.assertEquals(400, response.statusCode(), input);
+    }
+    Assertions.assertEquals(400, get("template-fields", java.net.URLEncoder.encode(id, StandardCharsets.UTF_8)).statusCode());
+    Assertions.assertEquals(before, calls.get(), "No wrong-kind or malformed selector may be forwarded");
+  }
+
   private static HttpResponse<String> get(String route) throws Exception {
-    return get(route, "fixture-id");
+    return get(route, fixtureId(route));
   }
 
   private static HttpResponse<String> get(String route, String id) throws Exception {

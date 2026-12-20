@@ -10,6 +10,7 @@ import org.metadatacenter.exception.CedarDependencyUnavailableException;
 import org.metadatacenter.exception.CedarException;
 import org.metadatacenter.model.CedarResourceType;
 import org.metadatacenter.rest.context.CedarRequestContext;
+import org.metadatacenter.server.jsonld.UnresolvableIdentifierException;
 import org.metadatacenter.util.http.ProxyUtil;
 import org.metadatacenter.util.http.ResponseRelay;
 
@@ -29,7 +30,7 @@ public abstract class AbstractRepoResource extends CedarMicroserviceResource {
   protected Response resolveArtifact(String id, CedarResourceType type) throws CedarException {
     CedarRequestContext context = buildRequestContext();
     context.must(context.user()).be(LoggedIn);
-    String artifactId = linkedDataUtil.resolveResourceId(type, id.contains("/") ? id : linkedDataUtil.getLinkedDataId(type, id));
+    String artifactId = resolveArtifactId(id, type);
     String url = microserviceUrlUtil.getResource().getArtifactTypeWithId(type, artifactId, Optional.empty());
     // Keep dereferencing JSON-only. Do not forward arbitrary query parameters or caller-selected
     // downstream hosts, and never fall back to Mongo when resource denies or cannot answer a read.
@@ -39,5 +40,26 @@ public abstract class AbstractRepoResource extends CedarMicroserviceResource {
     } catch (IOException e) {
       throw new CedarDependencyUnavailableException("Downstream service is unavailable", e);
     }
+  }
+
+  private String resolveArtifactId(String id, CedarResourceType type) {
+    if (type == CedarResourceType.VALUE_CONSTRAINT) {
+      return resolveValueConstraintId(id);
+    }
+    return linkedDataUtil.resolveResourceId(type,
+        id.contains("/") ? id : linkedDataUtil.getLinkedDataId(type, id));
+  }
+
+  private String resolveValueConstraintId(String id) {
+    String candidate = id;
+    if (id.contains("://")) {
+      String canonicalPrefix = linkedDataUtil.getLinkedDataId(CedarResourceType.VALUE_CONSTRAINT, "");
+      if (!id.startsWith(canonicalPrefix) || id.indexOf('/', canonicalPrefix.length()) >= 0) {
+        throw new UnresolvableIdentifierException(
+            "Invalid " + CedarResourceType.VALUE_CONSTRAINT.getValue() + " identifier");
+      }
+      candidate = id.substring(canonicalPrefix.length());
+    }
+    return linkedDataUtil.resolveResourceId(CedarResourceType.VALUE_CONSTRAINT, candidate);
   }
 }

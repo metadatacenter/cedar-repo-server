@@ -47,5 +47,8 @@ public class RepoServerApplication extends CedarMicroserviceApplication<RepoServ
     final TemplateInstancesResource instances = new TemplateInstancesResource(cedarConfig);
     environment.jersey().register(instances);
 
+    final ValueConstraintsResource valueConstraints = new ValueConstraintsResource(cedarConfig);
+    environment.jersey().register(valueConstraints);
+
   }
 }

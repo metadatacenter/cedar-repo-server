@@ -8,7 +8,8 @@ info:
     Better Metadata - Better Science
 
     Folders and artifacts use type-qualified selectors: `folders/<uuid>`, `templates/<uuid>`,
-    `template-elements/<uuid>`, `template-fields/<uuid>`, or `template-instances/<uuid>`.
+    `template-elements/<uuid>`, `template-fields/<uuid>`, `template-instances/<uuid>`, or
+    `value-constraints/<uuid>`.
     Typed routes include the type once, for example `/templates/<uuid>`. Query parameters and
     command-body selectors retain the type, including folder parameters. Percent-encoded full
     IRIs remain accepted for compatibility. Stored document identities and references remain
