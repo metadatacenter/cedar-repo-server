@@ -19,7 +19,7 @@ info:
     permissions rather than the caller's role alone. Writes, listings, and validation belong to the
     artifact server.
   title: CEDAR Repo Server API
-  version: 3.0.15
+  version: 3.0.16
 paths:
   /:
     get:
@@ -735,7 +735,6 @@ components:
           - publishedStatusRequired
           - referenceCheckUnavailable
           - referenceOperandCopyUnavailable
-          - rejected-alias
           - roundTripFailed
           - snapshot-mismatch
           - successorExists
@@ -1003,8 +1002,8 @@ components:
           additionalProperties: true
           description: "The rules: the datatype under `datatype` and the rule keys\
             \ that datatype admits, such as a string's length and pattern, a number's\
-            \ range, or a coded constraint's ontologies, classes, branches, value\
-            \ sets, intersections, references and exclusions."
+            \ range, or a coded constraint's ontologies, classes, branches, intersections,\
+            \ references and exclusions."
         bibo:status:
           type: string
           description: Publication status. A published revision can no longer be changed.
